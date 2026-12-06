@@ -13,14 +13,30 @@ All sources were checked on 2026-12-06. Where the page came back as a cached cop
 - **Recommended:** the **Autel MaxiCheck MX900**, a wired all-systems tablet, bought from CompuCar. CompuCar says it is Autel's authorised distributor in Saudi Arabia. It lists the MX900 at **SAR 2,200 before VAT**, which comes to about **SAR 2,530 with 15 % VAT (about USD 675)**. You can collect it from CompuCar's centre in Jeddah. Autel's manual says the MX900 saves scan reports as PDF, prints them and sends them to Autel's cloud. Its Auto Scan screen marks every system as having faults, passed, or "Not Scanned". [CompuCar][compucar-home], [CompuCar MX900][compucar-mx900], [MX900 manual][mx900-manual]
 - **Add for both Fords (about SAR 180):** **FORScan** with a vLinker FS USB or OBDLink MX+ adapter. FORScan is an independent diagnostic program for Ford-group cars, not made by Ford. Its maker says it reads trouble codes from all modules on Ford, Lincoln and Mercury from 1996 to 2022, works out how the car's networks are laid out, and reaches the medium-speed CAN bus (MS-CAN) through the recommended adapters. This gives a second, independent reference for the two Fords. [FORScan][forscan-home], [FORScan Lite, Saudi App Store][forscan-lite-sa], [vLinker FS USB][vlinker-fs]
 - **Fallback:** the **Launch X-431 PRO3 SE**, from the same dealer, at SAR 4,519.75 before VAT (about SAR 5,198 or USD 1,386 with VAT). Buy it only if the MX900 can't reach the China-market Elantra's control units. The dealer should first show that the Launch can, because its China-market coverage is not confirmed either. [CompuCar][compucar-home], [CompuCar PRO3 SE][compucar-pro3se]
-- **Not confirmed for any tool:** full-system coverage of the **China-market Elantra 2025**. Every maker's online coverage checker is a JavaScript application that the research tools could not query. Autel's coverage checker also showed a maintenance notice. No maker's static document names this car. See "The China-market Elantra" below.
+- **Update, 2026-12-06: Autel's coverage checker lists all four cars for the MX900**, including the China-market Elantra. It was queried in a browser after this note was first written. See "Autel coverage checker results" below. What it can't say is whether a unit sold in Saudi Arabia ships with the Beijing Hyundai software package; ask the seller.
+- *(Superseded by the update above.)* Full-system coverage of the China-market Elantra 2025 could not be confirmed from documents, because every maker's online coverage checker is a JavaScript application that the research tools could not query.
 
 ## The four cars, as far as they matter here
 
 - **Elantra 2025, China market.** Beijing Hyundai sells it as 全新伊兰特 ("all-new Elantra"). Its model page lists a 1.5 L naturally aspirated multi-point-injection engine and a chain-belt CVT. It also lists a China-specific connected system (智能网联系统4.0), co-developed with a Chinese telecom company, with Baidu-based navigation and CarLife. [Beijing Hyundai][bh-home], [Beijing Hyundai Elantra][bh-elantra] The infotainment and telematics units are the ones most likely to be missing from, or unnamed in, a scan tool that isn't sold in China. That is an inference, not a checked fact.
 - **Elantra 2015, Fusion 2012, Expedition 2009 (GCC).** Each falls inside the year ranges the makers state for their Hyundai and Ford coverage (see the table). None was confirmed model by model in a coverage checker, for the reason given above.
 
+## Autel coverage checker results
+
+Queried in a browser on 2026-12-06 at [Autel's coverage checker][autel-coverage]: product "MaxiCheck MX900", diagnostic tools, function "Read codes".
+
+| Car | Make and model as Autel lists them | Systems with "Read codes" | Software needed |
+|---|---|---|---|
+| Elantra 2025, China market | Beijing Hyundai → 7th-generation Elantra (CN7C), 2025 (years 2020–2025 listed) | About 25: engine, CVT, ABS/ESC, airbag, power steering, cluster, integrated body unit (BCM, smart key, immobiliser, tyre pressure), A/C, front camera, front radar, rear corner radars, rear-view monitor, audio-video-navigation, central gateway (ICU), front and rear seat heater/ventilation, mood lamp, wireless charger, low-voltage DC/DC | Beijing Hyundai V2.19 or later |
+| Elantra 2015, GCC | Hyundai (USA) → Elantra (MD), 2015. The "Hyundai (General)" region doesn't list the MD. | 15: engine, automatic transaxle, ESC, airbag, occupant detection, power steering, BCM, smart junction block, smart key, cluster, cluster variant coding, tyre pressure, A/C, headlamp levelling, telematics | Hyundai V2.19 or later |
+| Fusion 2012, GCC | Ford → Fusion, 2012 | About 27 modules, including PCM, TCM, ABS, RCM, OCS, PSCM, IPC, GEM/SJB, HVAC, ACM, APIM, FCIM, FDIM, GPSM, DSP, PAM, blind-spot (SODL/SODR), 4X4M | Ford V2.20 or later |
+| Expedition 2009, GCC | Ford → Expedition, 2009 | About 24 modules, including PCM, TCM, ABS, RCM, IC, GEM/SJB, HVAC, ACM, APIM, RETM, SDARS, DSM, DCSM, DSP, LTM, PAM, running boards (PRB), VDM, 4X4M | Ford V2.20 or later |
+
+The Ford lists cover every option the model year could have, so not every module will be fitted to the GCC cars. The checker lists coverage per software version, not per sales region. Whether a Middle East unit includes the **Beijing Hyundai** package (and runs the MD Elantra under the USA package) is the question for the seller.
+
 ## What could not be checked, and how to finish it
+
+*(Item 1 below was written before the checker was queried in a browser; see the results above.)*
 
 1. **Coverage checkers.**
    - Autel's checker shows only empty table templates and a maintenance notice. [Autel coverage][autel-coverage]
@@ -101,7 +117,7 @@ For comparison, Autel's US site metadata shows USD 559 for the MX900, while the 
 
 ## Open questions
 
-- Does any scan tool sold for this region list the China-market Elantra 2025 (or a Beijing Hyundai make), and which of its control units does it reach? Only a coverage-checker lookup or a test on the car can answer this.
+- Does an MX900 sold in Saudi Arabia include the Beijing Hyundai software package (V2.19 or later) that Autel's checker lists for the China-market Elantra? Only the seller, or a test on the car, can answer this.
 - Is CompuCar's MX900 a unit sold for the Middle East, and in stock for delivery before 20 December? What is its update term outside the US?
 - Do the GCC Fusion 2012 and Expedition 2009 appear in Autel's checker under Ford USA or under another region?
 - Does FORScan label each module with its bus (HS-CAN or MS-CAN) in its module list? Its module-list page refused automated reading.
