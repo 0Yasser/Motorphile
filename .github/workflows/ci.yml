@@ -41,7 +41,7 @@ jobs:
           HEAD: ${{ github.event.pull_request.head.sha }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: |
-          pattern='Co-Authored-By:.*(Claude|anthropic\.com)|Claude-Session:|Generated with \[?Claude Code|noreply@anthropic\.com'
+          pattern='Co-Authored-By:.*(Claude|anthropic\.com)|Claude-Session:|Generated (with|by) \[?Claude Code|noreply@anthropic\.com|claude\.ai/code'
           messages=$(git log --format='%B' "$BASE..$HEAD" | grep -Ei "$pattern" || true)
           authors=$(git log --format='%an <%ae>%n%cn <%ce>' "$BASE..$HEAD" | grep -Ei 'claude|anthropic' || true)
           body=$(printf '%s' "$PR_BODY" | grep -Ei "$pattern" || true)

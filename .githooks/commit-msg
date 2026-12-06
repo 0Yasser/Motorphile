@@ -2,7 +2,7 @@
 # Removes AI attribution lines from commit messages. Commits in this repository are
 # authored by the developer only. Enable once per clone: git config core.hooksPath .githooks
 msg_file="$1"
-pattern='^(Co-Authored-By:.*(Claude|anthropic\.com)|Claude-Session:|.*Generated with \[?Claude Code\]?|🤖 Generated with)'
+pattern='^(Co-Authored-By:.*(Claude|anthropic\.com)|Claude-Session:|.*Generated (with|by) \[?Claude Code\]?|🤖 Generated with|.*claude\.ai/code)'
 if grep -Eiq "$pattern" "$msg_file"; then
   tmp="$(mktemp)"
   grep -Eiv "$pattern" "$msg_file" > "$tmp"
