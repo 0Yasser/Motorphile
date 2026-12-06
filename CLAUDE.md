@@ -12,9 +12,23 @@ Firmware for a small board that plugs into a car's OBD-II port, scans every cont
 
 ## Research and decisions
 
-- Planning runs as a wayfinder map on the issue tracker. Tracker details are in `docs/agents/` once `/setup-matt-pocock-skills` has run.
+- Planning runs as a wayfinder map on the issue tracker (see "Agent skills" below).
 - Research notes go in `docs/research/<topic>.md`. Every claim links a primary source (standard summaries, datasheets, vendor or crate docs) and says when it was checked. See `docs/research/README.md`.
 - Decisions go in `docs/adr/` (one file per decision, the domain-modeling skill's format). Terms go in `CONTEXT.md`. Both are created when the first decision or term is settled, not before.
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on 0Yasser/Motorphile, through the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default labels: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one `CONTEXT.md` plus `docs/adr/` at the repo root. See `docs/agents/domain.md`.
 
 ## Checks to run before saying a change is done
 
