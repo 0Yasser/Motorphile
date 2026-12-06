@@ -20,7 +20,7 @@ Ticket: How the Hyundai Elantras expose their control units (#5)
 - The control units are expected on the standard Hyundai addresses: 0x7E0, 0x7E1, 0x7D1, 0x7D4, 0x7C4, 0x7D0, 0x7C6, 0x7B3, 0x7A0 and 0x770. US cars of the same generation answer unauthenticated UDS reads on all of these through the OBD port.
 - **CAN FD on the OBD port: probably not**, but this is not confirmed for the China car. One unconfirmed report says the China car's radar CAN is CAN FD, which is an internal bus.
 - Hyundai's security gateway, where fitted, blocks actuator tests, special functions, coding and calibration. Sources say it does not block reading fault codes. China's new cybersecurity rule GB 44495-2024 targets writes, not reads.
-- So Level 2 looks reachable. Level 3 likely needs OEM certificates or credentials. Neither car has been seen by us directly. The December reference scan has to confirm all of this.
+- So Level 2 looks reachable. Level 3 likely needs OEM certificates or credentials. Neither car has been seen by us directly. Work on the cars has to confirm all of this (see "What work on the cars must settle").
 
 ## Which cars these are
 
