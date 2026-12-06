@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE · Motorphile scan report</title>
+<!--
+  PROTOTYPE, throwaway. Wayfinder ticket: "What a scan report contains and looks like" (#15).
+  Question: what should the scan report look like on a phone? Three structurally different
+  variants of the same SYNTHETIC scan, switchable via ?variant=A|B|C and the bar at the bottom
+  (or the left/right arrow keys). No real car data: every code, value and status is made up.
+-->
+<style>
+  :root { --ink:#1b1f24; --quiet:#5f6b7a; --line:#e3e7ec; --bg:#f6f7f9; --card:#fff;
+          --bad:#c62828; --badbg:#fdecea; --warn:#b26a00; --warnbg:#fff4e0; --ok:#2e7d32; --okbg:#e8f5e9;
+          --none:#6b7280; --nonebg:#eef0f3; --accent:#1f5fbf; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  .proto { background:#222; color:#ffd54f; font:12px/1.3 ui-monospace,monospace; text-align:center; padding:4px 8px; }
+  main { max-width:560px; margin:0 auto; padding:12px 12px 96px; }
+  h1 { font-size:20px; margin:8px 0 2px; } h2 { font-size:16px; margin:18px 0 8px; }
+  .muted { color:var(--quiet); font-size:13px; }
+  .chip { display:inline-block; font-size:12px; font-weight:600; padding:2px 8px; border-radius:999px; margin:2px 4px 2px 0; white-space:nowrap; }
+  .c-bad { color:var(--bad); background:var(--badbg); } .c-warn { color:var(--warn); background:var(--warnbg); }
+  .c-ok { color:var(--ok); background:var(--okbg); } .c-none { color:var(--none); background:var(--nonebg); }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin:8px 0; }
+  .code { font:700 17px ui-monospace,SFMono-Regular,Menlo,monospace; letter-spacing:.5px; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; font-size:13px; margin-top:6px; }
+  .kv dt { color:var(--quiet); } .kv dd { margin:0; }
+  details summary { cursor:pointer; color:var(--accent); font-size:13px; margin-top:6px; }
+  a { color:var(--accent); }
+  table { width:100%; border-collapse:collapse; font-size:13px; background:var(--card); }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-size:12px; color:var(--quiet); font-weight:600; }
+  #switcher { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); display:flex; align-items:center; gap:10px;
+              background:#111; color:#fff; border-radius:999px; padding:6px 10px; box-shadow:0 6px 20px rgba(0,0,0,.35); font:13px system-ui; z-index:9; }
+  #switcher button { background:#333; color:#fff; border:0; border-radius:999px; width:32px; height:32px; font-size:16px; cursor:pointer; }
+  #switcher span { min-width:190px; text-align:center; }
+  /* B */
+  .tiles { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .tile { border-radius:12px; padding:10px 8px; text-align:center; border:2px solid transparent; cursor:pointer; background:var(--card); }
+  .tile b { display:block; font-size:14px; } .tile small { display:block; font-size:11px; color:var(--quiet); }
+  .tile.t-bad { border-color:var(--bad); background:var(--badbg); } .tile.t-ok { border-color:var(--okbg); }
+  .tile.t-none { border-style:dashed; border-color:#c3c8cf; background:var(--nonebg); }
+  .tile.sel { outline:3px solid var(--accent); }
+  .groupbar { display:flex; gap:6px; overflow-x:auto; margin:8px 0; }
+  .groupbar button { border:1px solid var(--line); background:var(--card); border-radius:999px; padding:6px 12px; font:inherit; font-size:13px; cursor:pointer; white-space:nowrap; }
+  .groupbar button.on { background:var(--ink); color:#fff; border-color:var(--ink); }
+  /* C */
+  .doc { background:#fff; border:1px solid var(--line); padding:16px; }
+  .doc td .chip { white-space:normal; }
+  .doc h1 { font-size:18px; } .doc h2 { border-bottom:2px solid var(--ink); padding-bottom:2px; }
+  .printbar { display:flex; gap:8px; margin:8px 0; } .printbar button { font:inherit; padding:8px 12px; border-radius:8px; border:1px solid var(--line); background:#fff; cursor:pointer; }
+  @media print { .proto, #switcher, .printbar { display:none; } body { background:#fff; } main { max-width:none; padding:0; } }
+</style>
+</head>
+<body>
+<div class="proto">PROTOTYPE · synthetic data · not a real car · ticket #15</div>
+<main id="app"></main>
+<div id="switcher" role="toolbar" aria-label="Prototype variant switcher">
+  <button id="prev" aria-label="Previous variant">←</button><span id="label"></span><button id="next" aria-label="Next variant">→</button>
+</div>
+<script>
+// ---------- SYNTHETIC scan (made up; shaped like the Hyundai research note) ----------
+const SCAN = {
+  car: "Hyundai Elantra 2025 (China market)", when: "2026-12-20 16:42", scanLevel: 2,
+  durationS: 41, ignition: "On, engine off",
+  units: [
+    { id:"ENG", name:"Engine", group:"Powertrain", addr:"7E0", answered:true, faults:[
+      { code:"P0420", status:["confirmed","lamp"], gen:true, desc:"Catalyst efficiency low (bank 1)",
+        snapshot:{ "Engine speed":"1,840 rpm", "Vehicle speed":"62 km/h", "Coolant temp":"91 °C", "Battery":"14.1 V", "Seen":"7 times", "Odometer":"31,204 km" } },
+      { code:"P0171", status:["pending"], gen:true, desc:"Mixture too lean (bank 1)",
+        snapshot:{ "Engine speed":"780 rpm", "Vehicle speed":"0 km/h", "Coolant temp":"88 °C", "Battery":"13.9 V", "Seen":"1 time", "Odometer":"31,190 km" } } ] },
+    { id:"CVT", name:"Transmission (CVT)", group:"Powertrain", addr:"7E1", answered:true, faults:[] },
+    { id:"ABS", name:"ABS / ESC", group:"Chassis", addr:"7D1", answered:true, faults:[
+      { code:"C1611", status:["stored"], gen:false, desc:null, ftb:"0x87 (missing message)",
+        snapshot:{ "Battery":"12.4 V", "Seen":"2 times" } } ] },
+    { id:"EPS", name:"Power steering", group:"Chassis", addr:"7D4", answered:true, faults:[] },
+    { id:"AB",  name:"Airbag", group:"Chassis", addr:"7D2", answered:true, faults:[] },
+    { id:"CLU", name:"Instrument cluster", group:"Body", addr:"7C6", answered:true, faults:[
+      { code:"U0100", status:["stored"], gen:true, desc:"Lost communication with engine control unit",
+        snapshot:{ "Battery":"11.8 V", "Seen":"1 time", "Odometer":"30,877 km" } } ] },
+    { id:"IBU", name:"Body control unit", group:"Body", addr:"770", answered:true, faults:[] },
+    { id:"AC",  name:"Air conditioner", group:"Body", addr:"7B3", answered:false, faults:[] },
+    { id:"FCM", name:"Front camera", group:"Driver assistance", addr:"7C4", answered:true, faults:[] },
+    { id:"FR",  name:"Front radar", group:"Driver assistance", addr:"7D0", answered:true, faults:[] },
+    { id:"AVN", name:"Head unit", group:"Infotainment", addr:"780", answered:false, faults:[] },
+    { id:"GW",  name:"Central gateway", group:"Network", addr:"7A0", answered:true, faults:[] },
+  ]
+};
+const STATUS = { confirmed:["Confirmed","c-bad"], lamp:["Warning lamp on","c-bad"], pending:["Pending","c-warn"], stored:["Stored","c-warn"] };
+const SYSTEM = { P:"Powertrain", C:"Chassis", B:"Body", U:"Network" };
+const units = SCAN.units, faults = units.flatMap(u => u.faults.map(f => ({...f, unit:u})));
+const noAnswer = units.filter(u => !u.answered), withFaults = units.filter(u => u.faults.length), clean = units.filter(u => u.answered && !u.faults.length);
+const chips = f => f.status.map(s => `<span class="chip ${STATUS[s][1]}">${STATUS[s][0]}</span>`).join("");
+const decode = f => `${SYSTEM[f.code[0]]} · ${f.gen ? "standard code" : "manufacturer-specific code"}${f.ftb ? " · failure type " + f.ftb : ""}`;
+const descr = f => f.desc ? f.desc : `<i class="muted">No description available for this manufacturer-specific code.</i>`;
+const search = f => `<a href="https://www.google.com/search?q=${encodeURIComponent(SCAN.car + " " + f.code)}" target="_blank" rel="noopener">Search this code online ↗</a>`;
+const snap = f => `<dl class="kv">${Object.entries(f.snapshot).map(([k,v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>`;
+const header = sub => `<h1>${SCAN.car}</h1><div class="muted">Scan ${SCAN.when} · Level ${SCAN.scanLevel} · ${SCAN.durationS} s · ${SCAN.ignition}${sub ? " · " + sub : ""}</div>`;
+
+// ---------- Variant A: triage list (problems first, the rest collapsed) ----------
+function A() {
+  return `${header()}
+  <div class="card" style="display:flex;gap:16px;justify-content:space-around;text-align:center">
+    <div><div class="code" style="color:var(--bad)">${faults.length}</div><div class="muted">fault codes</div></div>
+    <div><div class="code">${withFaults.length}/${units.length}</div><div class="muted">units with faults</div></div>
+    <div><div class="code" style="color:var(--none)">${noAnswer.length}</div><div class="muted">didn't answer</div></div>
+  </div>
+  <h2>Fault codes</h2>
+  ${faults.map(f => `<div class="card">
+      <div><span class="code">${f.code}</span> <span class="muted">· ${f.unit.name}</span></div>
+      <div>${descr(f)}</div><div>${chips(f)}</div>
+      <div class="muted">${decode(f)}</div>
+      <details><summary>Conditions when it was logged</summary>${snap(f)}</details>
+      <div style="margin-top:6px">${search(f)}</div></div>`).join("")}
+  <h2>Didn't answer</h2>
+  ${noAnswer.map(u => `<div class="card"><b>${u.name}</b> <span class="chip c-none">No answer</span><div class="muted">May not be fitted to this car, or may be asleep. Address 0x${u.addr}.</div></div>`).join("")}
+  <details class="card"><summary>${clean.length} units answered with no faults</summary>
+    <ul>${clean.map(u => `<li>${u.name}</li>`).join("")}</ul></details>`;
+}
+
+// ---------- Variant B: car map (tiles by system, tap a unit) ----------
+let bGroup = "All", bSel = withFaults[0]?.id;
+function B() {
+  const groups = ["All", ...new Set(units.map(u => u.group))];
+  const shown = units.filter(u => bGroup === "All" || u.group === bGroup);
+  const sel = units.find(u => u.id === bSel);
+  const tile = u => `<div class="tile ${!u.answered ? "t-none" : u.faults.length ? "t-bad" : "t-ok"} ${u.id === bSel ? "sel" : ""}" data-unit="${u.id}">
+      <b>${u.id}</b><small>${u.name}</small><small>${!u.answered ? "no answer" : u.faults.length ? u.faults.length + " fault" + (u.faults.length > 1 ? "s" : "") : "OK"}</small></div>`;
+  const detail = !sel ? "" : `<div class="card"><h2 style="margin-top:0">${sel.name} <span class="muted">0x${sel.addr}</span></h2>
+      ${!sel.answered ? `<span class="chip c-none">No answer</span><div class="muted">May not be fitted, or asleep.</div>`
+        : !sel.faults.length ? `<span class="chip c-ok">No faults</span>`
+        : sel.faults.map(f => `<div style="border-top:1px solid var(--line);padding-top:8px;margin-top:8px">
+            <span class="code">${f.code}</span> ${chips(f)}<div>${descr(f)}</div><div class="muted">${decode(f)}</div>${snap(f)}<div style="margin-top:6px">${search(f)}</div></div>`).join("")}</div>`;
+  return `${header()}
+    <div class="groupbar">${groups.map(g => `<button data-group="${g}" class="${g === bGroup ? "on" : ""}">${g}</button>`).join("")}</div>
+    <div class="tiles">${shown.map(tile).join("")}</div>
+    <div class="muted" style="margin:8px 0">Red: faults · light: OK · dashed: didn't answer. Tap a unit.</div>
+    ${detail}`;
+}
+
+// ---------- Variant C: printable report document (save as PDF) ----------
+function C() {
+  return `<div class="printbar"><button onclick="window.print()">Save as PDF / print</button><button onclick="navigator.clipboard && navigator.clipboard.writeText(document.querySelector('.doc').innerText)">Copy as text</button></div>
+  <div class="doc">
+    ${header("Motorphile v1")}
+    <h2>Summary</h2>
+    <p>${faults.length} fault codes in ${withFaults.length} of ${units.length} control units. ${noAnswer.length} control units didn't answer.</p>
+    <h2>Control units</h2>
+    <table><tr><th>Unit</th><th>Address</th><th>Result</th></tr>
+      ${units.map(u => `<tr><td>${u.name}</td><td>0x${u.addr}</td><td>${!u.answered ? `<span class="chip c-none">No answer</span>` : u.faults.length ? `<span class="chip c-bad">${u.faults.length} fault${u.faults.length > 1 ? "s" : ""}</span>` : `<span class="chip c-ok">OK</span>`}</td></tr>`).join("")}
+    </table>
+    <h2>Fault codes</h2>
+    <table style="table-layout:fixed"><tr><th style="width:30%">Code</th><th style="width:30%">Status</th><th>Meaning</th></tr>
+      ${faults.map(f => `<tr><td><span class="code" style="font-size:14px">${f.code}</span><div class="muted">${f.unit.name}</div></td><td>${chips(f)}</td><td style="overflow-wrap:anywhere">${descr(f)}<div class="muted">${decode(f)}</div></td></tr>`).join("")}
+    </table>
+    <h2>Conditions when each fault was logged</h2>
+    ${faults.map(f => `<div style="margin:8px 0"><b>${f.code}</b> · ${f.unit.name}${snap(f)}</div>`).join("")}
+    <p class="muted">Read-only scan: nothing was cleared or changed on the car.</p>
+  </div>`;
+}
+
+// ---------- switcher ----------
+const VARIANTS = { A:["A", "Triage list", A], B:["B", "Car map", B], C:["C", "Printable report", C] };
+const KEYS = Object.keys(VARIANTS);
+let current = new URLSearchParams(location.search).get("variant");
+if (!KEYS.includes(current)) current = "A";
+function render() {
+  document.getElementById("app").innerHTML = VARIANTS[current][2]();
+  document.getElementById("label").textContent = `${current} (${VARIANTS[current][1]})`;
+  const u = new URL(location.href); u.searchParams.set("variant", current);
+  try { history.replaceState(null, "", u); } catch (e) {}
+}
+function step(d) { current = KEYS[(KEYS.indexOf(current) + d + KEYS.length) % KEYS.length]; render(); }
+document.getElementById("prev").onclick = () => step(-1);
+document.getElementById("next").onclick = () => step(1);
+document.addEventListener("keydown", e => {
+  if (e.target.closest && e.target.closest("input, textarea, [contenteditable]")) return;
+  if (e.key === "ArrowLeft") step(-1); if (e.key === "ArrowRight") step(1);
+});
+document.getElementById("app").addEventListener("click", e => {
+  const g = e.target.closest("[data-group]"), t = e.target.closest("[data-unit]");
+  if (g) { bGroup = g.dataset.group; render(); } if (t) { bSel = t.dataset.unit; render(); }
+});
+render();
+</script>
+</body>
+</html>
