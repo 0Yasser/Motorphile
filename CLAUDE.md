@@ -23,6 +23,12 @@ Firmware for a small board that plugs into a car's OBD-II port, scans every cont
 - Research notes go in `docs/research/<topic>.md`. Every claim links a primary source (standard summaries, datasheets, vendor or crate docs) and says when it was checked. See `docs/research/README.md`.
 - Decisions go in `docs/adr/` (one file per decision, the domain-modeling skill's format). Terms go in `CONTEXT.md`. Both are created when the first decision or term is settled, not before.
 
+## Localisation
+
+- The scan report (phone page and printable / PDF) is in English and Arabic, one language at a time. The phone's language picks the default, and a remembered toggle switches it. The USB output to a laptop stays English.
+- Every user-facing string lives in one string file per language (`en`, `ar`), with a check that both have the same keys. Arabic wording comes from `docs/glossary-ar.md`; add a term there before using it.
+- Fault codes, addresses and hex values are shown as they are, left to right, in both languages. Digits are always 0–9.
+
 ## Agent skills
 
 ### Issue tracker
