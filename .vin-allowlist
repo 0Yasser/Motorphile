@@ -1,2 +1,4 @@
 # Fake VINs that may appear in the repository on purpose (test fixtures, docs examples).
 # One per line (case does not matter). Never add a real car's VIN here (CLAUDE.md, rule 2).
+# tools/bench/tests: synthetic VIN for the masking tests
+FAKEFAKEFAKE12345

@@ -33,3 +33,6 @@ captures/private/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# bench tools: this laptop's adapter state (silent-proven adapters, confirmed bit rates)
+tools/bench/.bench-state.json
