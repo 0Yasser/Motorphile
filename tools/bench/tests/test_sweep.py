@@ -190,3 +190,9 @@ def test_stale_confirmation_is_refused(channel: str, tmp_path: Path, sniffer: ca
     state.STATE_FILE.write_text(json.dumps(data))
     assert run_main([], channel, tmp_path) == 3
     assert drain(sniffer) == []
+
+
+def test_plan_never_includes_ids_with_normal_traffic() -> None:
+    ids, skipped = sweep.plan(0x700, 0x7EF, [], 8)
+    assert 0x7C0 not in ids
+    assert {"id": "0x7c0", "reason": "normal traffic, never transmitted on"} in skipped

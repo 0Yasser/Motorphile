@@ -36,7 +36,7 @@ from typing import Any
 import isotp
 import privacy
 import session
-from allowlist import GatedBus, RefusedRequest, check_request
+from allowlist import NEVER_TRANSMIT_IDS, GatedBus, RefusedRequest, check_request
 from bus import AdapterError, adapter_from_args, adapter_key, add_adapter_args, int_auto, open_bus
 
 FUNCTIONAL_OBD_ID = 0x7DF
@@ -52,6 +52,8 @@ def plan(start: int, end: int, skip: list[int], offset: int) -> tuple[list[int],
     for request_id in range(start, end + 1):
         if request_id == FUNCTIONAL_OBD_ID:
             skipped.append({"id": f"{request_id:#05x}", "reason": "functional OBD-II ID"})
+        elif request_id in NEVER_TRANSMIT_IDS:
+            skipped.append({"id": f"{request_id:#05x}", "reason": "normal traffic, never transmitted on"})
         elif request_id in skip:
             skipped.append({"id": f"{request_id:#05x}", "reason": "--skip"})
         elif not 0x700 <= request_id + offset <= 0x7FF:

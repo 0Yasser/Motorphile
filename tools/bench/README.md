@@ -34,14 +34,15 @@ Python 3.11 or later. Pick the interface with `--interface`, `--channel` and `--
 
 ## Safety rules
 
-These come from CLAUDE.md rule 3 and the bench-gear note's "Safety on a parked car". The scripts enforce what they can. The rest is on you.
+These come from CLAUDE.md rule 3, the bench-gear note's "Safety on a parked car" and `docs/research/safe-scanning.md`. The scripts enforce what they can. The rest is on you.
 
 - **Parked and stationary only.** Engine off with the key on, or idling only where a car note asks for it. Handbrake on. Never on a moving car.
 - **Read-only allowlist.** Every frame goes through `allowlist.GatedBus.send`, which refuses anything not on the list before it reaches the bus. There's no flag to widen the list: a new request means a change to `allowlist.py`, reviewed in a pull request. The list allows:
   - OBD-II modes `01`, `03`, `07`, `0A` and `09`. The VIN (`09 02`) is always masked.
-  - UDS: `22` with the DIDs `F100`, `F186`, `F187`, `F18A`, `F18C`, `F190` (VIN, masked), `F191`, `F194` and `F195`; `19` sub-functions `01`, `02`, `04`, `06` and `0A`; `3E 00` / `3E 80`; `10 01` / `10 03`.
+  - UDS: `22` with the DIDs `F100`, `F186`, `F187`, `F18A`, `F18C`, `F190` (VIN, masked), `F191`, `F194` and `F195`; `19` sub-functions `01`, `02`, `04`, `06` and `0A`; `3E 00` / `3E 80`; `10 01` (default session only: no extended or programming session).
   - KWP2000: `1A 80`–`9F` (`90` is the VIN, masked), `21`, `18` and `3E`.
-  - Frames: only single-frame requests and flow control, on 11-bit IDs `0x700`–`0x7FF`.
+  - Frames: only single-frame requests and flow control, on 11-bit IDs `0x700`–`0x7FF`. The functional ID `0x7DF` carries standard OBD-II requests only (never `3E 80` or any UDS/KWP2000 request).
+  - Never on IDs that carry normal traffic on a supported car (`NEVER_TRANSMIT_IDS` in `allowlist.py`): `0x7C0` on the 2015 Elantra. The sweep skips them.
   - Everything else is refused, including `04`, `10 02`, `11`, `14`, `27`, `28`, `2E`, `2F`, `31`, `34`–`37`, `3D`, `85` and the KWP2000 equivalents. `tests/test_allowlist.py` checks every one.
 - **Silent mode proven on the bench first.** `listen.py` refuses an adapter that `silent_test.py` hasn't proven silent.
 - **Never transmit at an unconfirmed bit rate.** `sweep.py` and `dtcs.py` refuse unless `listen.py` logged clean traffic at that bit rate on that adapter in the last two hours, or you pass `--bitrate-confirmed <same rate>`. They also listen for 2 s before the first request, and abort on any error frame before sending anything.

@@ -77,7 +77,6 @@ ALLOWED_EXAMPLES = [
     "09 00",
     "09 04",
     "10 01",
-    "10 03",
     "19 01 FF",
     "19 02 FF",
     "19 02 08",
@@ -144,7 +143,7 @@ def test_every_other_service_is_refused_whatever_its_parameters() -> None:
                 check_request(bytes([sid]) + params)
 
 
-def test_session_control_only_default_and_extended() -> None:
+def test_session_control_only_default() -> None:
     passed = set()
     for sub in range(256):
         try:
@@ -152,7 +151,7 @@ def test_session_control_only_default_and_extended() -> None:
             passed.add(sub)
         except RefusedRequest:
             pass
-    assert passed == {0x01, 0x03}
+    assert passed == {0x01}
     with pytest.raises(RefusedRequest):
         check_request(b"\x10\x01\x00")
 
@@ -286,3 +285,22 @@ def test_listen_only_bus_refuses_even_allowlisted_frames(channel: str, sniffer: 
         bus.send(frame(0x7DF, "02 01 00 CC CC CC CC CC"))
     bus.shutdown()
     assert drain(sniffer) == []
+
+
+def test_functional_id_carries_only_obd_ii_requests() -> None:
+    assert check_frame(frame(0x7DF, "02 01 00 CC CC CC CC CC")).protocol == "OBD-II"
+    assert check_frame(frame(0x7DF, "01 03 CC CC CC CC CC CC")).protocol == "OBD-II"
+    for refused in ("02 3E 80 CC CC CC CC CC", "02 3E 00 CC CC CC CC CC", "03 22 F1 90 CC CC CC CC",
+                    "03 19 02 FF CC CC CC CC", "02 10 01 CC CC CC CC CC", "02 1A 87 CC CC CC CC CC"):
+        with pytest.raises(RefusedRequest):
+            check_frame(frame(0x7DF, refused))
+    assert check_frame(frame(0x7E0, "02 3E 80 CC CC CC CC CC")).protocol == "UDS/KWP2000"
+
+
+def test_never_transmit_ids_are_refused_whatever_the_request() -> None:
+    from allowlist import NEVER_TRANSMIT_IDS
+    assert 0x7C0 in NEVER_TRANSMIT_IDS
+    for arbitration_id in NEVER_TRANSMIT_IDS:
+        for data in ("03 22 F1 00 CC CC CC CC", "02 01 00 CC CC CC CC CC", "30 00 0A CC CC CC CC CC"):
+            with pytest.raises(RefusedRequest):
+                check_frame(frame(arbitration_id, data))

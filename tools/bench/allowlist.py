@@ -46,7 +46,7 @@ UDS_READ_DTC_INFO = 0x19
 UDS_READ_DID = 0x22
 TESTER_PRESENT = 0x3E  # same service ID in UDS and KWP2000
 
-UDS_SESSIONS = {0x01: "default session", 0x03: "extended session"}  # never 0x02 (programming)
+UDS_SESSIONS = {0x01: "default session"}  # default only (docs/research/safe-scanning.md): never 0x02 or 0x03
 
 # ReadDTCInformation sub-function -> (name, number of bytes after the service ID).
 UDS_DTC_SUBFUNCTIONS = {
@@ -91,6 +91,11 @@ TESTER_PRESENT_FORMS = {
 }
 
 DIAGNOSTIC_IDS = range(0x700, 0x800)
+FUNCTIONAL_OBD_ID = 0x7DF  # carries standard OBD-II requests only (docs/research/safe-scanning.md)
+# IDs that carry normal (non-diagnostic) traffic on a supported car: never transmitted on.
+NEVER_TRANSMIT_IDS = {
+    0x7C0: "2015 Elantra: ESC to steering-angle-sensor message CAL_SAS11 (docs/research/safe-scanning.md)",
+}
 FLOW_CONTROL_CONTINUE = 0x30
 
 
@@ -145,6 +150,8 @@ def check_frame(msg: can.Message) -> Allowed:
         raise RefusedRequest("only classic CAN data frames are sent")
     if msg.is_extended_id or msg.arbitration_id not in DIAGNOSTIC_IDS:
         raise RefusedRequest(f"ID {msg.arbitration_id:#x} is outside the 11-bit diagnostic range 0x700-0x7FF")
+    if msg.arbitration_id in NEVER_TRANSMIT_IDS:
+        raise RefusedRequest(f"ID {msg.arbitration_id:#x} carries normal traffic: {NEVER_TRANSMIT_IDS[msg.arbitration_id]}")
     data = bytes(msg.data)
     if not 1 <= len(data) <= 8:
         raise RefusedRequest("a frame carries 1 to 8 bytes")
@@ -152,7 +159,10 @@ def check_frame(msg: can.Message) -> Allowed:
     if pci >> 4 == 0:  # ISO-TP single frame: low nibble = request length, the rest is padding
         length = pci & 0x0F
         if 1 <= length <= len(data) - 1:
-            return check_request(data[1 : 1 + length])
+            allowed = check_request(data[1 : 1 + length])
+            if msg.arbitration_id == FUNCTIONAL_OBD_ID and allowed.protocol != "OBD-II":
+                raise RefusedRequest(f"the functional ID 0x7DF carries standard OBD-II requests only, not {allowed.name}")
+            return allowed
         raise RefusedRequest(f"malformed ISO-TP single frame: {data.hex(' ').upper()}")
     if pci == FLOW_CONTROL_CONTINUE:
         return Allowed("ISO-TP", "flow control, continue to send")
