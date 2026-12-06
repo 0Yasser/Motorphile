@@ -1,6 +1,6 @@
 # Motorphile (موترفايل): working rules
 
-Firmware for a small board that plugs into a car's OBD-II port, scans every control unit it can reach and reports every stored fault code. **Status: research.** Hardware, language and protocols are not chosen yet. Don't scaffold firmware or pick a toolchain until the decision is recorded in `docs/adr/`.
+Firmware for a small board that plugs into a car's OBD-II port, scans every control unit it can reach and reports every stored fault code. **Status: planning.** The board and firmware stack are decided: an ESP32-C6 with two TJA1051T/3 CAN transceivers (`docs/adr/0001-esp32-c6-board-and-can-parts.md`), and Rust on ESP-IDF with our own read-only protocol client (`docs/adr/0002-rust-on-esp-idf-and-own-read-only-protocol-client.md`). Don't scaffold firmware until the wayfinder map's spec is done.
 
 ## Non-negotiable
 
