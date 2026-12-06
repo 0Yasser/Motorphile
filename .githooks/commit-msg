@@ -1,0 +1,14 @@
+#!/bin/sh
+# Removes AI attribution lines from commit messages. Commits in this repository are
+# authored by the developer only. Enable once per clone: git config core.hooksPath .githooks
+msg_file="$1"
+pattern='^(Co-Authored-By:.*(Claude|anthropic\.com)|Claude-Session:|.*Generated with \[?Claude Code\]?|🤖 Generated with)'
+if grep -Eiq "$pattern" "$msg_file"; then
+  tmp="$(mktemp)"
+  grep -Eiv "$pattern" "$msg_file" > "$tmp"
+  # drop trailing blank lines left behind
+  awk 'NF{for(i=0;i<blank;i++)print "";blank=0;print;next}{blank++}' "$tmp" > "$msg_file"
+  rm -f "$tmp"
+  echo "commit-msg: removed AI attribution lines from the commit message." >&2
+fi
+exit 0

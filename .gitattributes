@@ -1,0 +1,8 @@
+# LF everywhere, matching .editorconfig, whatever core.autocrlf says on Windows checkouts.
+* text=auto eol=lf
+
+# Firmware images and binary captures are never diffed or normalised.
+*.bin binary
+*.elf binary
+*.hex binary
+*.pcap binary

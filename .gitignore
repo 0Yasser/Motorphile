@@ -1,0 +1,35 @@
+# Rust
+target/
+**/*.rs.bk
+
+# C / C++ / embedded build output
+build/
+.pio/
+cmake-build-*/
+*.o
+*.elf
+*.map
+
+# Python tooling (host-side scripts)
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# env and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# vehicle data: real captures never go in the repository (CLAUDE.md, rule 2)
+captures/private/
+*.private.*
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json

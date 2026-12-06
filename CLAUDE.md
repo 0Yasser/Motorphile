@@ -1,0 +1,32 @@
+# Motorphile (موترفايل): working rules
+
+Firmware for a small board that plugs into a car's OBD-II port, scans every control unit it can reach and reports every stored fault code. **Status: research.** Hardware, language and protocols are not chosen yet. Don't scaffold firmware or pick a toolchain until the decision is recorded in `docs/adr/`.
+
+## Non-negotiable
+
+1. **No AI attribution, anywhere.** Never add `Co-Authored-By: Claude …`, `Claude-Session: …`, "Generated with Claude Code" or similar lines to commit messages, PR titles or PR descriptions. Commits are made with the developer's own git identity. (`.claude/settings.json`, the `.githooks/commit-msg` hook and a CI check all enforce this; don't work around them.)
+2. **No vehicle or personal data in the repository.** Never commit a VIN, licence plate, odometer reading, GPS position, owner name, or a raw capture (CAN log, scan report, ECU dump) from a real car. Real captures live in the git-ignored `captures/private/`. Test fixtures are synthetic, or have every identifier replaced with a fake value. `scripts/check-no-vin.sh` (also run in CI) flags VIN-shaped strings; a fake VIN used on purpose goes in `.vin-allowlist`.
+3. **Read-only by default on a real car.** The device diagnoses; it doesn't change the car. Any request that writes, clears, resets, actuates, unlocks or reprograms must sit behind an explicit user action, must never run as part of an automatic scan, and must be called out in the pull request. That covers OBD-II service `0x04` (clear DTCs) and, in UDS (ISO 14229): `0x10` into the programming session, `0x11` ECUReset, `0x14` ClearDiagnosticInformation, `0x27` SecurityAccess, `0x28` CommunicationControl, `0x2E` WriteDataByIdentifier, `0x2F` InputOutputControl, `0x31` RoutineControl, `0x34`–`0x37` download/upload, `0x3D` WriteMemoryByAddress, `0x85` ControlDTCSetting, plus their KWP2000 equivalents. Never test against a car that is moving.
+4. **Never push to `dev` or `main` directly, never force-push.** Branch from `dev`, open a pull request into `dev`. `dev` is merged into `main` for releases.
+5. **Never read, print or commit secrets** (`.env` files, tokens, keys, signing files, Wi-Fi or Bluetooth pairing credentials).
+
+## Research and decisions
+
+- Planning runs as a wayfinder map on the issue tracker. Tracker details are in `docs/agents/` once `/setup-matt-pocock-skills` has run.
+- Research notes go in `docs/research/<topic>.md`. Every claim links a primary source (standard summaries, datasheets, vendor or crate docs) and says when it was checked. See `docs/research/README.md`.
+- Decisions go in `docs/adr/` (one file per decision, the domain-modeling skill's format). Terms go in `CONTEXT.md`. Both are created when the first decision or term is settled, not before.
+
+## Checks to run before saying a change is done
+
+```bash
+scripts/check-no-vin.sh
+```
+
+Firmware build, lint and test commands are added here when the toolchain is chosen.
+
+## First time in a fresh clone
+
+```bash
+git config core.hooksPath .githooks
+git config blame.ignoreRevsFile .git-blame-ignore-revs
+```

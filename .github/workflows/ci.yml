@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  no-vehicle-data:
+    name: No VINs in the repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/check-no-vin.sh
+
+  no-ai-attribution:
+    name: No AI attribution in commits or PR
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Check commit messages, commit authors and the PR description
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          pattern='Co-Authored-By:.*(Claude|anthropic\.com)|Claude-Session:|Generated with \[?Claude Code|noreply@anthropic\.com'
+          messages=$(git log --format='%B' "$BASE..$HEAD" | grep -Ei "$pattern" || true)
+          authors=$(git log --format='%an <%ae>%n%cn <%ce>' "$BASE..$HEAD" | grep -Ei 'claude|anthropic' || true)
+          body=$(printf '%s' "$PR_BODY" | grep -Ei "$pattern" || true)
+          if [ -n "$messages$authors$body" ]; then
+            echo "::error::AI attribution found. Commits and PR descriptions here are authored by the developer only. Reword the commits (git rebase -i) or edit the PR description."
+            printf '%s\n' "$messages" "$authors" "$body" | sed '/^$/d'
+            exit 1
+          fi

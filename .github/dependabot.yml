@@ -1,0 +1,19 @@
+# Same policy as diyam: one grouped pull request a month for minor and patch updates, majors
+# upgraded by hand, no auto-rebase (comment `@dependabot rebase` when ready to merge).
+# Security updates don't wait for the schedule (Settings → Code security → Dependabot security
+# updates). Add the firmware's ecosystem (cargo, pip, …) here once the toolchain is chosen.
+version: 2
+
+multi-ecosystem-groups:
+  dependencies:
+    schedule: { interval: monthly }
+
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    patterns: ["*"]
+    multi-ecosystem-group: dependencies
+    rebase-strategy: disabled
+    ignore:
+      - dependency-name: "*"
+        update-types: [version-update:semver-major]
