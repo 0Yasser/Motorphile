@@ -19,7 +19,7 @@ feature branch ──PR──▶ dev  (CI)
                         └──PR──▶ main  (releases)
 ```
 
-Every pull request runs CI: a check that no AI attribution is in the commits or the description, and a check that no VIN is in the repository. Firmware build and test jobs are added when the toolchain is chosen.
+Every pull request runs CI (free GitHub runners while the repo is public; the `CI_RUNS_ON` repository variable moves it to your own runner, see `CLAUDE.md`): a check that no AI attribution is in the commits or the description, and a check that no VIN is in the repository. Firmware build and test jobs are added when the toolchain is chosen.
 
 ## First time in a fresh clone
 

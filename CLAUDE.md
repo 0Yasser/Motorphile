@@ -10,6 +10,13 @@ Firmware for a small board that plugs into a car's OBD-II port, scans every cont
 4. **Never push to `dev` or `main` directly, never force-push.** Branch from `dev`, open a pull request into `dev`. `dev` is merged into `main` for releases.
 5. **Never read, print or commit secrets** (`.env` files, tokens, keys, signing files, Wi-Fi or Bluetooth pairing credentials).
 
+## CI
+
+- **No paid GitHub compute.** Every job uses `runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}`: free standard GitHub runners while the repository is public, and the repository variable `CI_RUNS_ON` (e.g. `["self-hosted"]`) moves every job to the developer's own runner. Never use larger runners, macOS or Windows runners, or a hard-coded `runs-on`.
+- **If the repository goes private, set `CI_RUNS_ON` first**: standard runners are billed in private repositories.
+- **A self-hosted runner on a public repository** needs Settings → Actions → General → "Require approval for all external contributors", so a fork's pull request can't run code on the runner without approval.
+- Keep jobs short: `timeout-minutes` on every job, `concurrency` cancels superseded runs, and path filters once firmware jobs exist.
+
 ## Research and decisions
 
 - Planning runs as a wayfinder map on the issue tracker. Tracker details are in `docs/agents/` once `/setup-matt-pocock-skills` has run.
