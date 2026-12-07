@@ -47,7 +47,10 @@ Single-context: one `CONTEXT.md` plus `docs/adr/` at the repo root. See `docs/ag
 
 ```bash
 scripts/check-no-vin.sh
+python -m pytest tools/bench/tests   # when tools/bench changes (pip install -r tools/bench/requirements.txt)
 ```
+
+Every transmit in `tools/bench` goes through `tools/bench/allowlist.py`. A new request type means changing that file in its own reviewed pull request, never a command-line option.
 
 Firmware build, lint and test commands are added here when the toolchain is chosen.
 
