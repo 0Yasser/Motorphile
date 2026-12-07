@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+    # edited: re-check when a PR description changes
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [dev, main]
   workflow_dispatch:
@@ -27,6 +29,9 @@ jobs:
   no-ai-attribution:
     name: No AI attribution in commits or PR
     if: github.event_name == 'pull_request'
+    permissions:
+      contents: read
+      pull-requests: read
     # Free GitHub runner while the repository is public. Set the repository variable CI_RUNS_ON
     # (e.g. '["self-hosted"]') to move every job to your own runner (CLAUDE.md, "CI").
     runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
@@ -39,12 +44,15 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
-          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          pattern='Co-Authored-By:.*(Claude|anthropic\.com)|Claude-Session:|Generated with \[?Claude Code|noreply@anthropic\.com'
+          pattern='Co-Authored-By:.*(Claude|anthropic\.com)|Claude-Session:|Generated (with|by) \[?Claude Code|noreply@anthropic\.com|claude\.ai/code'
           messages=$(git log --format='%B' "$BASE..$HEAD" | grep -Ei "$pattern" || true)
           authors=$(git log --format='%an <%ae>%n%cn <%ce>' "$BASE..$HEAD" | grep -Ei 'claude|anthropic' || true)
-          body=$(printf '%s' "$PR_BODY" | grep -Ei "$pattern" || true)
+          # read the description as it is now: a re-run reuses the event's old copy
+          pr_body=$(gh api "repos/${{ github.repository }}/pulls/$PR_NUMBER" --jq '.body // ""')
+          body=$(printf '%s' "$pr_body" | grep -Ei "$pattern" || true)
           if [ -n "$messages$authors$body" ]; then
             echo "::error::AI attribution found. Commits and PR descriptions here are authored by the developer only. Reword the commits (git rebase -i) or edit the PR description."
             printf '%s\n' "$messages" "$authors" "$body" | sed '/^$/d'
