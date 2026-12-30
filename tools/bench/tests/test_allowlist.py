@@ -89,6 +89,7 @@ ALLOWED_EXAMPLES = [
     "3E 80",
     "3E",
     "18 02 FF 00",
+    "18 02 FF FF",
     "18 03 00 00",
     "1A 87",
     "1A 80",
@@ -215,7 +216,10 @@ def test_kwp_local_identifier_and_dtc_by_status_shapes() -> None:
         "18 02 FF",
         "18 01 FF 00",
         "18 02 12 34",
+        "18 02 FF FE",
         "18 02 FF 00 00",
+        "18 02 FF FF 00",
+        "18 FF FF FF",
     ):
         with pytest.raises(RefusedRequest):
             check_request(bytes.fromhex(bad))

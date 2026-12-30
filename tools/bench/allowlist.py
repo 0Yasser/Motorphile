@@ -80,7 +80,16 @@ KWP_ECU_ID_OPTIONS = range(0x80, 0xA0)
 KWP_VIN_OPTION = 0x90
 # ReadDTCByStatus: mode and group of DTC, as listed in NI's KWP2000 ReadDTCByStatus reference.
 KWP_DTC_MODES = {0x02: "all identified", 0x03: "all supported"}
-KWP_DTC_GROUPS = {0x0000: "powertrain", 0x4000: "chassis", 0x8000: "body", 0xC000: "network", 0xFF00: "all"}
+KWP_DTC_GROUPS = {
+    0x0000: "powertrain",
+    0x4000: "chassis",
+    0x8000: "body",
+    0xC000: "network",
+    0xFF00: "all",
+    # SSF 14230-3 (section 8.2.3.1) spells "all" FFFF, and reads any other value as one specific code or
+    # a group of the maker's own. A unit that follows it can answer FF00 with "no codes" and have some.
+    0xFFFF: "all (SSF 14230-3)",
+}
 
 TESTER_PRESENT_FORMS = {
     b"": "TesterPresent",
