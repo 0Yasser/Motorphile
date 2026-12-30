@@ -1,11 +1,19 @@
 #!/usr/bin/env python3
-"""Read each control unit's fault codes: UDS 0x19 0x02, falling back to KWP2000 0x18.
+"""Read each control unit's fault codes: KWP2000 0x18 and UDS 0x19 0x02, whichever it accepts.
 
 For each control unit (request IDs from --ids, or every unit that answered in a sweep.py detail
-file), ask UDS ReadDTCInformation reportDTCByStatusMask (19 02, status mask 0xFF). If the unit
-answers "service not supported" (NRC 0x11) or doesn't answer, ask KWP2000 ReadDTCByStatus
-(18 02 FF 00) instead. Print each unit's fault codes with their status bits decoded, or the
-negative response code, or that it didn't answer. A refusal is never reported as "no faults".
+file), ask KWP2000 ReadDTCByStatus (18 02, all codes) first: the 2015 Elantra's units speak KWP2000
+(docs/research/safe-scanning.md, rule 9). If the unit doesn't answer, or refuses in a way that says
+"not this request", ask UDS ReadDTCInformation reportDTCByStatusMask (19 02, status mask 0xFF).
+--first uds asks in the other order, for newer cars. A refusal that says "not now" or "not allowed"
+(busy, conditions not correct, access denied, ...) is recorded, and the unit is left alone.
+
+"All codes" has two spellings in KWP2000: group FF 00 (NI's documentation) and FF FF (SSF 14230-3,
+where FF 00 would be one specific code). So a unit can answer FF 00 with "no codes" and still have
+some. When an answer lists no codes, the other spelling is asked too, if it is on the allowlist.
+
+Print each unit's fault codes with their status bits decoded, or the negative response code, or
+that it didn't answer. A refusal is never reported as "no faults".
 
 Fault codes are shown in the SAE J2012 structure (P/C/B/U and four characters). UDS adds a
 failure-type byte, shown as raw hex. No fault descriptions: choosing a description source is a
@@ -35,7 +43,7 @@ from typing import Any
 import isotp
 import privacy
 import session
-from allowlist import GatedBus, RefusedRequest, check_request
+from allowlist import KWP_DTC_GROUPS, KWP_READ_DTC_BY_STATUS, GatedBus, RefusedRequest, check_request
 from bus import AdapterError, adapter_from_args, adapter_key, add_adapter_args, int_auto, open_bus
 
 # DTC status byte, ISO 14229-1. NI documents the same layout as usual for KWP2000's status byte.
@@ -49,7 +57,15 @@ STATUS_BITS = [
     (0x40, "TNCTOC", "testNotCompletedThisOperationCycle"),
     (0x80, "WIR", "warningIndicatorRequested"),
 ]
-SERVICE_NOT_SUPPORTED = 0x11
+# The two spellings of KWP2000's "all codes" group (docs/research/safe-scanning.md, section 5).
+KWP_ALL_CODES = (0xFF00, 0xFFFF)
+
+# Refusals that say "not this request": try the next one. The Hyundai note asks for both fault-code
+# reads on every unit of the 2015 Elantra. Any other refusal is about the car's state or its
+# security, so it is recorded and nothing more is sent to that unit.
+WRONG_REQUEST = {0x10, 0x11, 0x12, 0x13, 0x31, 0x7E, 0x7F, 0x80}
+# Of those, the ones about the whole service: another spelling of the same request won't help.
+WRONG_SERVICE = {0x11, 0x7F, 0x80}
 
 
 def j2012(high: int, low: int) -> str:
@@ -103,6 +119,7 @@ class UnitResult:
     service: str | None = None  # the request that gave a positive response
     availability_mask: int | None = None
     codes: list[FaultCode] = field(default_factory=list)
+    decoded: bool = True  # False: a positive response whose layout wasn't understood
     note: str | None = None
 
     def as_dict(self) -> dict[str, Any]:
@@ -114,19 +131,34 @@ class UnitResult:
         return data
 
 
+def fault_code_requests(first: str, mask: int = 0xFF) -> list[bytes]:
+    """The reads to try on each unit, in order. `first` is "kwp" or "uds"."""
+    kwp = [
+        bytes([KWP_READ_DTC_BY_STATUS, 0x02, group >> 8, group & 0xFF])
+        for group in KWP_ALL_CODES
+        if group in KWP_DTC_GROUPS
+    ]
+    uds = [bytes([0x19, 0x02, mask])]
+    return kwp + uds if first == "kwp" else uds + kwp
+
+
 def read_unit(
     bus: GatedBus,
     request_id: int,
     response_id: int,
     *,
-    uds_request: bytes,
-    kwp_request: bytes,
+    requests: list[bytes],
     timeout: float,
     gap: float,
     keep_payloads: bool = False,
 ) -> UnitResult:
+    """Ask one unit the `requests` in order until one lists fault codes or the unit should be left alone."""
     unit = UnitResult(request_id, response_id)
-    for payload in (uds_request, kwp_request):
+    skip: set[int] = set()  # services with nothing more to learn on this unit
+    for payload in requests:
+        sid = payload[0]
+        if sid in skip:
+            continue
         if unit.attempts:
             time.sleep(gap)
         response = isotp.request(bus, request_id, response_id, payload, timeout=timeout)
@@ -143,16 +175,31 @@ def read_unit(
         if response.kind == "positive":
             unit.service = attempt["request"]
             try:
-                if payload[0] == 0x19:
-                    unit.availability_mask, unit.codes = decode_uds(response.payload)
-                else:
+                if sid == KWP_READ_DTC_BY_STATUS:
                     unit.codes = decode_kwp(response.payload)
+                else:
+                    unit.availability_mask, unit.codes = decode_uds(response.payload)
             except ValueError as exc:
+                unit.decoded = False
                 unit.note = f"positive response, but the layout wasn't as expected: {exc}"
-            return unit
-        # Only "service not supported" or silence sends a unit to the older KWP2000 read.
-        if not (response.kind == "none" or response.nrc == SERVICE_NOT_SUPPORTED):
-            return unit
+                return unit
+            attempt["codes"] = len(unit.codes)
+            if unit.codes:
+                return unit
+            skip |= {other[0] for other in requests} - {sid}  # the unit speaks this protocol
+        elif response.kind == "none" or response.nrc in WRONG_SERVICE:
+            skip.add(sid)
+        elif response.nrc not in WRONG_REQUEST:
+            return unit  # not now, not allowed, or garbled: leave the unit alone
+
+    if unit.service and unit.service.startswith("18 "):  # KWP2000, and it listed no codes
+        other = [a["result"] for a in unit.attempts if a["request"] == "18 02 FF FF"]
+        if not other or other == ["none"]:
+            why = "got no answer" if other else "isn't on the allowlist, so it wasn't asked"
+            unit.note = (
+                f"no codes for FF 00, but FF FF {why}. Some units read FF 00 as one specific code "
+                "(SSF 14230-3), so this doesn't prove there are no faults"
+            )
     return unit
 
 
@@ -160,6 +207,7 @@ def describe(unit: UnitResult) -> list[str]:
     head = f"{unit.request_id:#05x} -> {unit.response_id:#05x}"
     tried = "; ".join(
         f"{a['request']}: {a['nrc'] or a['result']}"
+        + (f", {a['codes']} code(s)" if "codes" in a else "")
         + (f" after {a['response_pending']}x pending" if a["response_pending"] else "")
         for a in unit.attempts
     )
@@ -168,7 +216,8 @@ def describe(unit: UnitResult) -> list[str]:
             return [f"{head}  no answer ({tried})"]
         return [f"{head}  no fault codes read: {tried}"]
     mask = f", status availability mask 0x{unit.availability_mask:02X}" if unit.availability_mask is not None else ""
-    lines = [f"{head}  {unit.service}: {len(unit.codes)} fault code(s){mask}  [{tried}]"]
+    found = f"{len(unit.codes)} fault code(s)" if unit.decoded else "answered, but not understood"
+    lines = [f"{head}  {unit.service}: {found}{mask}  [{tried}]"]
     if unit.note:
         lines.append(f"    {unit.note}")
     for code in unit.codes:
@@ -194,6 +243,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--ids", type=int_auto, nargs="+", default=[], help="request IDs, e.g. 0x7E0 0x7D1")
     parser.add_argument("--from-sweep", type=Path, help="a sweep.py detail file: every unit that answered")
     parser.add_argument("--response-offset", type=int_auto, default=8, help="for --ids: response = request + this")
+    parser.add_argument(
+        "--first",
+        choices=("kwp", "uds"),
+        default="kwp",
+        help="which read each unit is asked first (default kwp, for the 2015 Elantra; uds for newer cars)",
+    )
     parser.add_argument("--mask", type=int_auto, default=0xFF, help="UDS status mask (default 0xFF)")
     session.add_transmit_args(parser, timeout=0.3)
     args = parser.parse_args(argv)
@@ -207,10 +262,9 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("request and response IDs must be in 0x700-0x7FF")
     if not 0 <= args.mask <= 0xFF:
         parser.error("--mask is one byte")
-    uds_request = bytes([0x19, 0x02, args.mask])
-    kwp_request = bytes([0x18, 0x02, 0xFF, 0x00])
+    requests = fault_code_requests(args.first, args.mask)
     try:
-        for payload in (uds_request, kwp_request):
+        for payload in requests:
             check_request(payload)
     except RefusedRequest as exc:
         print(f"refused: {exc}", file=sys.stderr)
@@ -246,8 +300,7 @@ def main(argv: list[str] | None = None) -> int:
                     bus,
                     request_id,
                     response_id,
-                    uds_request=uds_request,
-                    kwp_request=kwp_request,
+                    requests=requests,
                     timeout=args.timeout,
                     gap=args.gap,
                     keep_payloads=args.keep_payloads,
@@ -266,7 +319,7 @@ def main(argv: list[str] | None = None) -> int:
             "adapter": key,
             "bitrate": adapter.bitrate,
             "label": label,
-            "requests": [uds_request.hex(" ").upper(), kwp_request.hex(" ").upper()],
+            "requests": [payload.hex(" ").upper() for payload in requests],
             "units": [u.as_dict() for u in results],
             "aborted": aborted,
         },
