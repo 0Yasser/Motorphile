@@ -1,4 +1,4 @@
-"""What the transmitting tools (sweep.py, dtcs.py) share: the bit-rate gate, a short listen before
+"""What the transmitting tools (obd2.py, sweep.py, dtcs.py) share: the bit-rate gate, a short listen before
 the first request, pacing options and output files."""
 
 from __future__ import annotations
