@@ -1,4 +1,4 @@
-"""dtcs.py: fault-code decoding, the UDS -> KWP2000 fallback, and the output."""
+"""dtcs.py: fault-code decoding, which read each unit is asked and when to stop, and the output."""
 
 from __future__ import annotations
 
@@ -8,12 +8,15 @@ from pathlib import Path
 import pytest
 from conftest import FakeEcu
 
+import allowlist
 import dtcs
 from allowlist import GatedBus
 
 # Synthetic responses. 59 02 <mask> then DTC high, middle, failure type, status per code.
 UDS_TWO_CODES = bytes.fromhex("59 02 FF  03 01 00 2F  C1 00 87 08")
 KWP_ONE_CODE = bytes.fromhex("58 01  41 23 E0")
+KWP_NO_CODES = b"\x58\x00"
+UDS_READ, KWP_READ, KWP_READ_FFFF = b"\x19\x02\xff", b"\x18\x02\xff\x00", b"\x18\x02\xff\xff"
 
 
 @pytest.mark.parametrize(
@@ -63,16 +66,14 @@ def test_decode_kwp() -> None:
         dtcs.decode_kwp(b"\x58\x02\x41\x23\xe0")
 
 
-def read(tester: GatedBus, request_id: int) -> dtcs.UnitResult:
-    return dtcs.read_unit(
-        tester,
-        request_id,
-        request_id + 8,
-        uds_request=b"\x19\x02\xff",
-        kwp_request=b"\x18\x02\xff\x00",
-        timeout=0.05,
-        gap=0.0,
-    )
+def read(tester: GatedBus, request_id: int, requests: tuple[bytes, ...] = (UDS_READ, KWP_READ)) -> dtcs.UnitResult:
+    return dtcs.read_unit(tester, request_id, request_id + 8, requests=list(requests), timeout=0.05, gap=0.0)
+
+
+@pytest.fixture
+def ffff_allowed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The allowlist with KWP2000's other spelling of "all codes" on it, whether or not it has it already."""
+    monkeypatch.setitem(allowlist.KWP_DTC_GROUPS, 0xFFFF, "all")
 
 
 def fake_units() -> dict:
@@ -112,6 +113,86 @@ def test_read_unit_paths(channel: str, tester: GatedBus) -> None:
     assert "no fault codes read: 19 02 FF: 0x22 conditionsNotCorrect" in dtcs.describe(refused)[0]
     assert "no answer" in dtcs.describe(absent)[0]
     assert "fault code" not in dtcs.describe(absent)[0]
+
+
+def test_requests_in_order(ffff_allowed: None) -> None:
+    assert dtcs.fault_code_requests("kwp") == [KWP_READ, KWP_READ_FFFF, UDS_READ]
+    assert dtcs.fault_code_requests("uds", 0x0D) == [b"\x19\x02\x0d", KWP_READ, KWP_READ_FFFF]
+
+
+def test_requests_leave_out_a_spelling_the_allowlist_refuses(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delitem(allowlist.KWP_DTC_GROUPS, 0xFFFF, raising=False)
+    assert dtcs.fault_code_requests("kwp") == [KWP_READ, UDS_READ]
+
+
+@pytest.mark.parametrize("nrc", [0x10, 0x11, 0x12, 0x13, 0x31, 0x7E, 0x7F, 0x80])
+@pytest.mark.parametrize("order", [(UDS_READ, KWP_READ), (KWP_READ, UDS_READ)], ids=["uds first", "kwp first"])
+def test_a_refusal_of_the_request_moves_on_to_the_other_read(
+    channel: str, tester: GatedBus, nrc: int, order: tuple[bytes, bytes]
+) -> None:
+    answer = {0x18: KWP_ONE_CODE, 0x19: UDS_TWO_CODES}
+    refused, accepted = order[0][0], order[1][0]
+    unit = {0x7D1: lambda req: answer[req[0]] if req[0] == accepted else bytes([0x7F, req[0], nrc])}
+    with FakeEcu(channel, unit) as ecu:
+        result = read(tester, 0x7D1, order)
+    assert [req[0] for _, _, req in ecu.requests] == [refused, accepted]
+    assert result.service == order[1].hex(" ").upper() and result.codes
+
+
+@pytest.mark.parametrize("nrc", [0x21, 0x22, 0x23, 0x25, 0x33, 0x83, 0x88, 0x93, 0xAA])
+def test_any_other_refusal_leaves_the_unit_alone(channel: str, tester: GatedBus, nrc: int) -> None:
+    with FakeEcu(channel, {0x7D1: lambda req: bytes([0x7F, req[0], nrc])}) as ecu:
+        result = read(tester, 0x7D1, (KWP_READ, UDS_READ))
+    assert [req for _, _, req in ecu.requests] == [KWP_READ]
+    assert result.service is None
+    assert "no fault codes read" in dtcs.describe(result)[0]
+
+
+def test_an_empty_answer_is_checked_with_the_other_spelling(
+    channel: str, tester: GatedBus, ffff_allowed: None
+) -> None:
+    def strict(req: bytes) -> bytes:  # reads FF 00 as one specific code it doesn't have (SSF 14230-3)
+        return KWP_ONE_CODE if req == KWP_READ_FFFF else KWP_NO_CODES
+
+    units = {
+        0x7D1: strict,
+        0x7D4: lambda req: KWP_NO_CODES,  # no codes, whichever way it is asked
+        0x7D6: lambda req: KWP_NO_CODES if req == KWP_READ else b"\x7f\x18\x12",  # only knows FF 00
+    }
+    with FakeEcu(channel, units) as ecu:
+        found, clean, only_ff00 = (
+            read(tester, i, (KWP_READ, KWP_READ_FFFF, UDS_READ)) for i in (0x7D1, 0x7D4, 0x7D6)
+        )
+    assert found.service == "18 02 FF FF" and [c.code for c in found.codes] == ["C0123"]
+    assert clean.service and clean.codes == [] and clean.note is None
+    assert only_ff00.service == "18 02 FF 00" and only_ff00.codes == [] and only_ff00.note is None
+    assert not any(req[0] == 0x19 for _, _, req in ecu.requests)  # they speak KWP2000: UDS isn't asked
+
+
+def test_an_empty_answer_to_one_spelling_is_not_called_proof(
+    channel: str, tester: GatedBus, ffff_allowed: None
+) -> None:
+    with FakeEcu(channel, {0x7D1: lambda req: KWP_NO_CODES if req == KWP_READ else None}):
+        not_asked = read(tester, 0x7D1, (KWP_READ, UDS_READ))
+        silent = read(tester, 0x7D1, (KWP_READ, KWP_READ_FFFF, UDS_READ))
+    for result, why in ((not_asked, "isn't on the allowlist"), (silent, "got no answer")):
+        text = "\n".join(dtcs.describe(result))
+        assert result.codes == [] and why in text and "doesn't prove there are no faults" in text
+
+
+def test_a_silent_unit_is_asked_each_service_once(channel: str, tester: GatedBus, ffff_allowed: None) -> None:
+    with FakeEcu(channel, {}) as ecu:
+        result = read(tester, 0x7D1, (KWP_READ, KWP_READ_FFFF, UDS_READ))
+    assert [req for _, _, req in ecu.requests] == [KWP_READ, UDS_READ]
+    assert "no answer" in dtcs.describe(result)[0]
+
+
+def test_an_answer_that_cannot_be_decoded_is_not_reported_as_no_codes(channel: str, tester: GatedBus) -> None:
+    with FakeEcu(channel, {0x7D1: lambda req: b"\x58\x02\x41\x23"}):  # says 2 codes, carries less than one
+        result = read(tester, 0x7D1, (KWP_READ, UDS_READ))
+    text = "\n".join(dtcs.describe(result))
+    assert "answered, but not understood" in text and "layout wasn't as expected" in text
+    assert "0 fault code(s)" not in text
 
 
 def test_main_from_sweep_file(channel: str, tmp_path: Path) -> None:
@@ -159,6 +240,7 @@ def test_main_from_sweep_file(channel: str, tmp_path: Path) -> None:
     detail = json.loads(detail_file.read_text())
     assert [u["request_id"] for u in detail["units"]] == ["0x7e0", "0x720"]
     assert detail["units"][0]["codes"][1]["code"] == "U0100"
+    assert detail["requests"][0].startswith("18 02") and detail["requests"][-1] == "19 02 FF"  # KWP2000 first
 
 
 def test_main_refuses_without_confirmed_bitrate(channel: str, tmp_path: Path) -> None:

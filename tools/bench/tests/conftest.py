@@ -61,11 +61,18 @@ def drain(bus: can.BusABC) -> list[can.Message]:
 
 
 class FakeEcu(threading.Thread):
-    """Answers single-frame requests like a few control units would, over ISO-TP."""
+    """Answers single-frame requests like a few control units would, over ISO-TP.
 
-    def __init__(self, channel: str, units: dict[int, Handler], offset: int = 8):
+    `units` answer on their own request ID. `obd_units` (also by request ID) are the ones that answer
+    a standard OBD-II request to everyone on 0x7DF, one after the other.
+    """
+
+    def __init__(
+        self, channel: str, units: dict[int, Handler], offset: int = 8, obd_units: dict[int, Handler] | None = None
+    ):
         super().__init__(daemon=True)
         self.units = units
+        self.obd_units = obd_units or {}
         self.offset = offset
         self.bus = can.Bus(interface="virtual", channel=channel)
         self.requests: list[tuple[float, int, bytes]] = []  # every single-frame request, answered or not
@@ -91,15 +98,18 @@ class FakeEcu(threading.Thread):
                 continue
             payload = data[1 : 1 + (data[0] & 0x0F)]
             self.requests.append((time.monotonic(), msg.arbitration_id, payload))
-            handler = self.units.get(msg.arbitration_id)
-            if handler is None:
-                continue
-            reply = handler(payload)
-            for item in reply if isinstance(reply, list) else [reply]:
-                if isinstance(item, float):
-                    time.sleep(item)
-                elif item is not None:
-                    self._send(msg.arbitration_id, item)
+            if msg.arbitration_id == 0x7DF:
+                for request_id, handler in self.obd_units.items():
+                    self._reply(request_id, handler(payload))
+            elif (handler := self.units.get(msg.arbitration_id)) is not None:
+                self._reply(msg.arbitration_id, handler(payload))
+
+    def _reply(self, request_id: int, reply: Reply) -> None:
+        for item in reply if isinstance(reply, list) else [reply]:
+            if isinstance(item, float):
+                time.sleep(item)
+            elif item is not None:
+                self._send(request_id, item)
 
     def _frame(self, arbitration_id: int, data: bytes) -> can.Message:
         return can.Message(arbitration_id=arbitration_id, data=data.ljust(8, b"\xaa"), is_extended_id=False)

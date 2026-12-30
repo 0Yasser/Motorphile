@@ -26,6 +26,23 @@ jobs:
       - uses: actions/checkout@v7
       - run: scripts/check-no-vin.sh
 
+  bench-tools:
+    name: Bench tool tests
+    # Free GitHub runner while the repository is public. Set the repository variable CI_RUNS_ON
+    # (e.g. '["self-hosted"]') to move every job to your own runner (CLAUDE.md, "CI").
+    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11" # the oldest version tools/bench/README.md promises
+          cache: pip
+          cache-dependency-path: tools/bench/requirements.txt
+      - run: python -m pip install -r tools/bench/requirements.txt
+      # No hardware: a virtual bus and fake control units. Includes the read-only allowlist's tests.
+      - run: python -m pytest tools/bench/tests
+
   no-ai-attribution:
     name: No AI attribution in commits or PR
     if: github.event_name == 'pull_request'

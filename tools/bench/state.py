@@ -6,8 +6,8 @@ adapters, not the project.
 - silent_test.py writes a "silent" record for adapter B when it passes, and deletes it when it fails.
 - listen.py refuses to open an adapter without a "silent" record (or --i-proved-silent).
 - listen.py writes a "bitrate" record when it logged clean traffic at a bit rate.
-- sweep.py and dtcs.py refuse to transmit without a recent "bitrate" record for the same adapter
-  and bit rate (or --bitrate-confirmed).
+- obd2.py, sweep.py and dtcs.py refuse to transmit without a recent "bitrate" record for the same
+  adapter and bit rate (or --bitrate-confirmed).
 """
 
 from __future__ import annotations
